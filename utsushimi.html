@@ -598,6 +598,7 @@
       <div class="tags" id="readerTags"></div>
       <div class="readerCtl">
         <button class="miniBtn" id="readerEdit">編集する</button>
+        <button class="miniBtn" id="readerEcho">いま村人に語ってもらう</button>
         <button class="miniBtn readerDel" id="readerDelete">削除する</button>
       </div>
       <div class="body" id="readerBody"></div>
@@ -2724,8 +2725,10 @@ function openReader(id){
   $("readerMeta").textContent = fmtDate(n.createdAt) + " ・ " + n.body.length + "字"
     + (n.updatedAt ? "（" + fmtDate(n.updatedAt) + " 更新）" : "")
     + (n.echoOfTitle ? " ・ 「" + n.echoOfTitle + "」を受けて" : "");
-  // 村人の語りは書き手には手を入れられない（立ち絵とちがって、あとから変えられるものではない）
-  $("readerEdit").style.display = n.aiWritten ? "none" : "";
+  // 村人の語りも、整合がとれないときのために本文と題名は直せる（語り手は変えられない）
+  $("readerEdit").style.display = "";
+  // まだだれにも語られていない書き手の物語だけ、二日を待たずに渡せる
+  $("readerEcho").style.display = (n.aiWritten || n.echoAt) ? "none" : "";
   $("readerTags").innerHTML = tagsHTML(n);
   $("readerBody").textContent = n.body;
 }
@@ -3007,9 +3010,20 @@ async function checkEchoes(){
   if(!state.villagers || state.villagers.length < 2) return;
   const pending = echoPendingNovels();
   if(!pending.length) return;
-  const n = pending[0];                      // 一度にひとつだけ。あわてて書かせない
+  try{
+    await writeEcho(pending[0]);             // 一度にひとつだけ。あわてて書かせない
+  }catch(err){
+    echoRetryAt = Date.now() + 30*60*1000;   // 三十分おいて、もう一度
+  }
+}
+
+/* 物語 n を、抽選で選んだ村人に一話語ってもらう。
+   二日後の自動のときも、「いま語ってもらう」ボタンのときも、ここを通る。
+   一度語られた物語（echoAt あり）は、二日後にはもう語られない。
+   戻り値：語った村人。語れる人がいなかったときは null。書けなかったときは throw。 */
+async function writeEcho(n){
   const i = pickEchoTeller(n);
-  if(i < 0){ n.echoAt = Date.now(); save(); return; }   // 語れる人がいなかった
+  if(i < 0){ n.echoAt = Date.now(); save(); return null; }   // 語れる人がいなかった
   const v = state.villagers[i];
   echoBusy = true;
   try{
@@ -3036,10 +3050,27 @@ async function checkEchoes(){
     save();
     if($("libraryView").style.display !== "none" && $("novelList").style.display !== "none") renderLibrary();
     toast(`${v.name}が、「${n.title || "無題"}」のとなりに一話を置いていきました`);
-  }catch(err){
-    echoRetryAt = Date.now() + 30*60*1000;   // 三十分おいて、もう一度
+    return v;
   }finally{
     echoBusy = false;
+  }
+}
+
+/* 「いま語ってもらう」：二日を待たずに、すぐ村人に渡す */
+async function echoNow(id){
+  const n = state.novels.find(x => x.id === id);
+  if(!n || n.aiWritten || n.echoAt) return;
+  if(echoBusy || busy){ toast("村のだれかが、いま別の物語を語っています。少し待ってから"); return; }
+  if(!state.villagers || state.villagers.length < 2){ toast("語れる村人が、まだいません"); return; }
+  showLoading("村のだれかが、この物語を手にとりました");
+  try{
+    const v = await writeEcho(n);
+    if(!v) toast("この物語を語れる村人が、いまはいませんでした");
+  }catch(err){
+    toast("語ってもらえませんでした：" + (err.message || "もう一度ためしてください"));
+  }finally{
+    hideLoading();
+    if(currentReaderId === id && $("reader").style.display !== "none") openReader(id);
   }
 }
 
@@ -3133,9 +3164,14 @@ function switchToView(view){
 /* 編集中かどうかで「書きとめる」画面の見た目を切り替える */
 function setWriteMode(){
   setVpError(false);   // 書きはじめ・編集のはじめには出しておかない
+  const en = editingId ? state.novels.find(x => x.id === editingId) : null;
+  // 村人の語りを直すときは、語り手（抽選で決まった視点人物）は変えられない。本文と題名だけ
+  $("viewpointPicker").style.display = (en && en.aiWritten) ? "none" : "";
   if(editingId){
     $("saveNovelBtn").textContent = "上書き保存";
-    $("writeHint").textContent = "書きだめ帳の物語を編集しています。上書きすると元の内容は置き換わります。";
+    $("writeHint").textContent = (en && en.aiWritten)
+      ? "村人の語りを編集しています。語り手はそのままに、本文と題名だけ置き換わります。"
+      : "書きだめ帳の物語を編集しています。上書きすると元の内容は置き換わります。";
     $("cancelEditBtn").style.display = "";
   }else{
     $("saveNovelBtn").textContent = "書きとめる";
@@ -3164,9 +3200,12 @@ $("saveNovelBtn").onclick = () => {
   const viewpoints = selectedViewpoints.slice();
   if(editingId){
     const n = state.novels.find(x => x.id === editingId);
-    if(n){ n.title = title; n.body = body; n.viewpoints = viewpoints; n.updatedAt = Date.now(); }
+    if(n){
+      n.title = title; n.body = body; n.updatedAt = Date.now();
+      if(!n.aiWritten) n.viewpoints = viewpoints;   // 村人の語りの語り手は変えない
+    }
     save();
-    if(n) ensureVoicesFromNovel(n);   // 視点人物の声が決まっていなければ、本文から読みとる
+    if(n && !n.aiWritten) ensureVoicesFromNovel(n);   // 視点人物の声が決まっていなければ、本文から読みとる
     editingId = null;
     selectedViewpoints = [];
     $("novelTitle").value = ""; $("novelBody").value = "";
@@ -3196,6 +3235,7 @@ $("cancelEditBtn").onclick = () => {
 };
 
 $("readerDelete").onclick = () => { if(currentReaderId) deleteNovel(currentReaderId); };
+$("readerEcho").onclick = () => { if(currentReaderId) echoNow(currentReaderId); };
 $("readerEdit").onclick = () => {
   const n = state.novels.find(x => x.id === currentReaderId);
   if(!n) return;
