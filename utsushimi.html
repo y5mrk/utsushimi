@@ -337,6 +337,10 @@
   }
   .demoAuth input:focus{ outline:none; border-color:var(--accent); }
   #demoPass{ -webkit-text-security:disc; text-security:disc; }   /* 入力を伏せ字で見せる */
+  /* トグルの横に「※ デモモードでは〜」。入りきらないときは、文言ごと次の行へ */
+  .setH3.withLock{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+  .demoLock{ display:none; font-size:11px; color:var(--ink-soft); letter-spacing:.04em; line-height:1.5; }
+  .demoOn .demoLock{ display:inline-block; }   /* デモモードのときだけ出す */
   .demoErr{ font-size:12px; color:var(--warn); margin:-4px 0 10px; }
   .setRange{ width:100%; margin:4px 0 8px; accent-color:var(--accent); }
   .dbgLine{ font-size:12px; color:var(--ink); line-height:1.8; margin-bottom:6px; }
@@ -385,6 +389,19 @@
   #popCount{ font-size:12px; letter-spacing:.12em; color:var(--ink-soft); }
   #gear{ font-size:16px; opacity:.68; transition:opacity .2s, transform .35s ease; }
   #gear:hover{ opacity:1; transform:rotate(45deg); }
+  /* タブの列。右端にチュートリアルの「?」（デモモードのみ） */
+  .navRow{ display:flex; align-items:center; gap:12px; margin:22px 0 30px; }
+  .navRow nav{ margin:0; min-width:0; }
+  #tutBtn{
+    flex:none; margin-left:auto; width:44px; height:44px; border-radius:50%; padding:0;
+    background:var(--card); border:1px solid var(--line); color:var(--ink);
+    box-shadow:0 2px 10px rgba(60,50,35,.06);
+    font-size:18px; font-weight:600; line-height:1; cursor:pointer;
+    align-items:center; justify-content:center;
+    transition:border-color .2s, color .2s, background .2s, box-shadow .2s;
+  }
+  #tutBtn:hover{ border-color:var(--accent); color:var(--accent); box-shadow:0 3px 12px rgba(60,50,35,.14); }
+  #tutBtn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
   /* ナビ：セグメンテッドコントロール風 */
   nav{ display:inline-flex; flex-wrap:wrap; justify-content:center; max-width:100%;
@@ -579,12 +596,16 @@
       <button id="gear" title="設定">⚙</button>
     </div>
   </header>
+  <div class="navRow">
   <nav>
     <button data-view="villageView" class="active">村</button>
     <button data-view="writeView">物語をかく</button>
     <button data-view="libraryView">書きだめ帳</button>
     <button data-view="maaiView">村人との距離</button>
   </nav>
+  <!-- チュートリアル（デモモードのみ）。nav の外に置く（nav button はタブ切りかえに使うので） -->
+  <button id="tutBtn" style="display:none" title="チュートリアル" aria-label="チュートリアル">?</button>
+  </div>
 
   <div id="errBanner"><span id="errMsg"></span><button id="retryBtn">再試行</button></div>
 
@@ -756,16 +777,16 @@
     <h2 style="font-size:18px; letter-spacing:.2em; margin-bottom:18px;">設定</h2>
 
     <div class="setSect">
-      <h3 class="setH3">
-        <label class="setToggle"><input type="checkbox" id="fantasyToggle"><span>ファンタジー要素</span></label>
+      <h3 class="setH3 withLock">
+        <label class="setToggle"><input type="checkbox" id="fantasyToggle"><span>ファンタジー要素</span></label><span class="demoLock">※ デモモードではこの設定は変更できません</span>
       </h3>
       <p class="setNote">オンのとき、現実ばなれしたファンタジーな設定も許容します。</p>
       <p class="setNote">※ この設定は、これから訪れる村人にだけはたらきます。すでに村にいる人たちは変わりません。</p>
     </div>
 
     <div class="setSect">
-      <h3 class="setH3">
-        <label class="setToggle"><input type="checkbox" id="jpVillageToggle"><span>日本の村にする</span></label>
+      <h3 class="setH3 withLock">
+        <label class="setToggle"><input type="checkbox" id="jpVillageToggle"><span>日本の村にする</span></label><span class="demoLock">※ デモモードではこの設定は変更できません</span>
       </h3>
       <p class="setNote">オンのとき、この村を日本の架空の村とし、村人の名前などの設定を日本風のものにそろえます。オフのときは、文化圏・人種などの固定はなしです。</p>
       <p class="setNote">※ この設定は、これから訪れる村人にだけはたらきます。すでに村にいる人たちは変わりません。</p>
@@ -2409,7 +2430,7 @@ function renderCountdown(){
   if(diff <= 0){ el.textContent = "そろそろ、だれかが来るころです。"; return; }
   const d = Math.floor(diff / (24*3600*1000));
   const h = Math.floor((diff % (24*3600*1000)) / 3600000);
-  el.textContent = `つぎの村人のことがわかるまで、あと${d}日と${h}時間`;
+  el.textContent = `つぎの村人と知り合うまで、あと${d}日と${h}時間`;
 }
 
 /* 掲示板は「村」と「物語をかく」の右側、2か所に出る。
@@ -2971,7 +2992,7 @@ async function weeklyCheck(){
 
   busy = true;
   hideError();
-  showLoading("一週間がたち、村のだれかのことがわかりはじめています");
+  showLoading("一週間がたち、新たに村のだれかと知り合いになりました");
   try{
     while(Date.now() - state.lastVillagerAt >= WEEK && state.villagers.length < MAX_AUTO_POP){
       const raw = await callClaude(buildNewVillagerPrompt(), 3000);
@@ -3626,10 +3647,12 @@ function sha256Hex(str){
 /* 設定画面を、いまのデモモードに合わせる */
 function syncDemoUI(){
   const on = isDemo();
+  $("tutBtn").style.display = on ? "inline-flex" : "none";   // 上の「チュートリアル」ボタンはデモモードのときだけ
   $("demoToggle").checked = on;
   $("importBtn").disabled = on;
   $("fantasyToggle").disabled = on;      // 村の成り立ちにかかわる設定も、デモでは触らせない
   $("jpVillageToggle").disabled = on;
+  $("settingsModal").classList.toggle("demoOn", on);   // 「※ デモモードではこの設定は変更できません」を出す
   $("importDemoNote").style.display = on ? "" : "none";
   $("resetSect").style.display = on ? "none" : "";   // 「村を畳む」もデバッグ用。デモでは見せない
 }
@@ -3802,6 +3825,8 @@ function tutAsk(){
   $("tutYes").focus();
 }
 
+$("tutBtn").onclick = () => { if(isDemo() && !tutMode) tutStart(); };
+
 function tutStart(){
   // 前の人が開いたままにしていたものを閉じて、村から案内する
   document.querySelectorAll(".modalBack.open").forEach(m => {
@@ -3890,6 +3915,7 @@ function enterApp(){
 applyTheme(); // 設定画面の段階から季節の配色を反映
 load();
 if(state && state.villagers && state.villagers.length){ enterApp(); }
+syncDemoUI();   // 起動時に、デモモードの見た目（上の「チュートリアル」ボタンなど）をそろえる
 </script>
 </body>
 </html>
