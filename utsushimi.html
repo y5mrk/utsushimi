@@ -488,6 +488,8 @@
   .tagBadge{ display:inline-block; background:var(--paper2); border-radius:999px;
     padding:2px 11px; font-size:11px; color:var(--ink-soft); letter-spacing:.05em; }
   .tagBadge.author{ background:var(--accent); color:#fdfbf4; }
+  /* 村人の語り（わたし(AI)）は、塗らずに縁どりだけ。あなたの物語と見分けがつくように */
+  .tagBadge.author.ai{ background:transparent; color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
   #readerTags{ margin:-8px 0 18px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 </style>
 </head>
@@ -2452,7 +2454,7 @@ function renderPeek(){
   box.innerHTML =
     `<div class="peekHead">${sw ? `<div class="pfpSwipeWrap">${sw}</div>` : portraitHTML(v)}<div>` +
       `<h3 class="peekName">${esc(v.name)}</h3>` +
-      `<div class="peekAge">${esc(v.age)}${ap.apparentAge ? `（見た目は ${esc(ap.apparentAge)}）` : ""}</div>` +
+      `<div class="peekAge">${esc(ageLabel(v))}</div>` +
     `</div></div>` +
     sect("すがた", looks) +
     sect("ひととなり", v.personality) +
@@ -2670,7 +2672,7 @@ function renderMaaiDetail(list){
   host.innerHTML = `<div class="card">
       <h3>${esc(x.v.name)}</h3>
       <div class="when">${x.lastAt ? "最後に語られたのは " + fmtDate(x.lastAt) : "この人のことは、まだ語られていません"}</div>
-      ${x.told.map(t => `<button class="mTold" data-id="${esc(t.id)}"><span class="ttl">${esc(t.title)}</span><span class="by">${t.by}</span><span class="tagGroupLabel">執筆者：</span><span class="tagBadge author">${esc(t.author)}</span></button>`).join("")}
+      ${x.told.map(t => `<button class="mTold" data-id="${esc(t.id)}"><span class="ttl">${esc(t.title)}</span><span class="by">${t.by}</span><span class="tagGroupLabel">執筆者：</span>${authorBadge(t.author)}</button>`).join("")}
       <div style="margin-top:14px"><button class="miniBtn" id="maaiOpen">この人のことを見る</button></div>
     </div>`;
   host.querySelectorAll(".mTold").forEach(b => {
@@ -2724,8 +2726,17 @@ function deleteNovel(id){
 /* 執筆者タグ・視点人物タグをラベル付きで表示する。
    執筆者はユーザー保存時は「あなた」、村人の語りは「わたし」。だれの声で書かれたかは視点人物タグのほうに出る。
    どちらもこの画面からは変更不可。 */
+/* 執筆者タグ。村人の語り（AUTHOR_AI）は縁どりだけで描く */
+function authorBadge(a){
+  return `<span class="tagBadge author${a === AUTHOR_AI ? " ai" : ""}">${esc(a)}</span>`;
+}
+/* 村人の紹介に出す年齢。実年齢は伏せて、見た目だけを出す（見た目の記述がない古い村人は実年齢） */
+function ageLabel(v){
+  const ap = (v && v.appearance) || {};
+  return ap.apparentAge ? `見た目は ${ap.apparentAge}` : String((v && v.age) || "");
+}
 function tagsHTML(n){
-  let html = `<span class="tagGroupLabel">執筆者：</span><span class="tagBadge author">${esc(n.author || "あなた")}</span>`;
+  let html = `<span class="tagGroupLabel">執筆者：</span>${authorBadge(n.author || "あなた")}`;
   const vp = (n.viewpoints||[]).map(i => i === VP_THIRD ? VP_THIRD_JP : (state.villagers[i]||{}).name).filter(Boolean);
   if(vp.length){
     html += `<span class="tagGroupLabel">視点人物：</span>` + vp.map(nm => `<span class="tagBadge">${esc(nm)}</span>`).join("");
@@ -2798,7 +2809,7 @@ function openVillager(i){
   renderVmPortrait(v);
   setPfpCtl(!!customPortrait(v));
   $("vmName").textContent = v.name;
-  $("vmAge").textContent = v.age + (ap.apparentAge ? `（見た目は ${ap.apparentAge}）` : "");
+  $("vmAge").textContent = ageLabel(v);
   $("vmSince").textContent = v.arrivedAt ? fmtDate(v.arrivedAt) + " から、あなたはこの人を知っている" : "";
   const styleJP = (ap.hairStyle && ap.hairStyle !== "down") ? "・" + HAIR_STYLE_JP[ap.hairStyle] : "";
   const texJP = ap.hairTexture ? "・" + ap.hairTexture : "";
@@ -3154,7 +3165,7 @@ async function invite(){
 
 function announceArrival(v){
   $("arrPortrait").innerHTML = portraitHTML(v);
-  $("arrText").textContent = `${v.name}（${v.age}）が、${state.villageName}にやってきました。`;
+  $("arrText").textContent = `${v.name}が、${state.villageName}にやってきました。`;
   $("arrMeetBtn").onclick = () => {
     closeModal("arrivalModal");
     openVillager(state.villagers.findIndex(x => x.name === v.name && x.arrivedAt === v.arrivedAt));
