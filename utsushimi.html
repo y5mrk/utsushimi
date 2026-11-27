@@ -293,7 +293,28 @@
   #tutBubble h4{ font-size:14.5px; letter-spacing:.14em; margin-bottom:8px; font-weight:600; }
   #tutBubble p{ font-size:13px; line-height:1.9; color:var(--ink-soft); white-space:pre-line; }   /* 文中の \n で改行する */
   #tutBubble .tutFoot{ display:flex; align-items:center; gap:8px; margin-top:14px; }
-  #tutBubble .tutStep{ font-size:11px; color:var(--ink-soft); letter-spacing:.1em; margin-right:auto; }
+  .tutIcon{
+    flex:none; width:36px; height:36px; border-radius:50%; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+    background:none; border:1px solid var(--line); color:var(--ink-soft); cursor:pointer;
+    transition:border-color .2s ease, color .2s ease, background .2s ease;
+  }
+  .tutIcon:hover{ border-color:var(--accent); color:var(--ink); }
+  .tutIcon:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .tutIcon.go{ background:var(--accent); border-color:var(--accent); color:#fdfbf4; }
+  .tutIcon.go:hover{ filter:brightness(1.08); color:#fdfbf4; }
+  .tutIcon.tutClose{ position:absolute; top:10px; right:10px; width:30px; height:30px; border-color:transparent; }
+  .tutIcon.tutClose:hover{ border-color:var(--line); }
+  #tutBubble h4{ padding-right:28px; }   /* 右上の × とかさならないように */
+  #tutBubble.center h4{ padding:0 28px; }  /* まんなか寄せのときは左右そろえて、見出しがずれないように */
+  /* 進み具合：点を並べ、いまのところだけ横長に塗る。済んだところは薄く塗る */
+  #tutBubble .tutDots{ display:flex; align-items:center; gap:5px; margin-right:auto; flex-wrap:wrap; }
+  #tutBubble .tutDots i{
+    display:block; width:6px; height:6px; border-radius:999px; background:var(--line);
+    transition:width .25s ease, background .25s ease;
+  }
+  #tutBubble .tutDots i.done{ background:var(--accent); opacity:.45; }
+  #tutBubble .tutDots i.now{ width:18px; background:var(--accent); }
   #tutBubble .tutAsk{ display:flex; justify-content:center; gap:10px; margin-top:16px; }
   #tutBubble.center{ text-align:center; }
 
@@ -3678,6 +3699,15 @@ const TUT_STEPS = [
     text:"「物語をかく」から、物語を書いてみてください。", last:true },
 ];
 
+/* チュートリアルのボタンのアイコン（線だけのSVG。色は currentColor） */
+const tutSvg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TUT_ICON = {
+  prev:  tutSvg(`<path d="M15 5l-7 7 7 7"/>`),
+  next:  tutSvg(`<path d="M9 5l7 7-7 7"/>`),
+  done:  tutSvg(`<path d="M5 12.5l4.5 4.5L19 7.5"/>`),
+  close: tutSvg(`<path d="M6 6l12 12M18 6L6 18"/>`),
+};
+
 let tutMode = null;     // null / "ask" / "tour"
 let tutIdx = 0;
 let tutRaf = 0;
@@ -3799,10 +3829,12 @@ function tutShow(i){
   const n = TUT_STEPS.length;
   $("tutBubble").innerHTML =
     `<h4>${esc(step.title)}</h4><p>${esc(step.text)}</p>` +
-    `<div class="tutFoot"><span class="tutStep">${tutIdx + 1} / ${n}</span>` +
-    (step.last ? "" : `<button class="miniBtn" id="tutEnd">おわる</button>`) +
-    (tutIdx > 0 ? `<button class="miniBtn" id="tutPrev">もどる</button>` : "") +
-    `<button class="primary" id="tutNext" style="margin:0; padding:6px 20px; font-size:13px;">${step.last ? "はじめる" : "つぎへ"}</button></div>`;
+    `<div class="tutFoot"><span class="tutDots" role="img" aria-label="${tutIdx + 1} / ${n}">` +
+      TUT_STEPS.map((_, k) => `<i class="${k < tutIdx ? "done" : k === tutIdx ? "now" : ""}"></i>`).join("") +
+    `</span>` +
+    (tutIdx > 0 ? `<button class="tutIcon" id="tutPrev" aria-label="もどる" title="もどる">${TUT_ICON.prev}</button>` : "") +
+    `<button class="tutIcon go" id="tutNext" aria-label="${step.last ? "はじめる" : "つぎへ"}" title="${step.last ? "はじめる" : "つぎへ"}">${step.last ? TUT_ICON.done : TUT_ICON.next}</button></div>` +
+    (step.last ? "" : `<button class="tutIcon tutClose" id="tutEnd" aria-label="おわる" title="おわる">${TUT_ICON.close}</button>`);
   tutOpen();
   if($("tutEnd")) $("tutEnd").onclick = tutFinish;
   if($("tutPrev")) $("tutPrev").onclick = () => tutShow(tutIdx - 1);
