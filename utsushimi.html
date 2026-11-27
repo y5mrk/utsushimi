@@ -3417,11 +3417,13 @@ $("dbgRegenBtn").onclick = () => {
   debugRegenerate(from - 1);
 };
 $("fantasyToggle").onchange = (e) => {
+  if(isDemo()){ e.target.checked = isFantasy(); return; }
   state.fantasy = e.target.checked;
   save();
   toast(e.target.checked ? "ファンタジー要素を含めます" : "以降はファンタジー要素を含みません");
 };
 $("jpVillageToggle").onchange = (e) => {
+  if(isDemo()){ e.target.checked = isJpVillage(); return; }
   state.jpVillage = e.target.checked;
   save();
   toast(e.target.checked ? "これからは日本の村として書きます" : "これからは文化圏を問いません");
@@ -3552,6 +3554,8 @@ function syncDemoUI(){
   const on = isDemo();
   $("demoToggle").checked = on;
   $("importBtn").disabled = on;
+  $("fantasyToggle").disabled = on;      // 村の成り立ちにかかわる設定も、デモでは触らせない
+  $("jpVillageToggle").disabled = on;
   $("importDemoNote").style.display = on ? "" : "none";
   $("resetSect").style.display = on ? "none" : "";   // 「村を畳む」もデバッグ用。デモでは見せない
 }
